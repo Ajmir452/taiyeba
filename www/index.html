@@ -3,77 +3,124 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Taiyeba AI</title>
+<title>Taiyeba</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="phone">
 
     <header class="topbar">
-      <div class="brand">
-        <span class="dot"></span>
-        <span>TAIYEBA AI</span>
+      <button id="menuBtn" class="iconBtn">☰</button>
+      <div class="brandTitle">Taiyeba</div>
+      <div class="topRight">
+        <span class="bell">🔔</span>
+        <button id="avatarBtn" class="avatarChip"></button>
       </div>
-      <div class="status" id="statusText">Idle</div>
     </header>
 
-    <div class="actions">
-      <button id="camBtn" class="pillBtn">📷 Live camera</button>
-      <button id="shareBtn" class="pillBtn">🖥️ Share screen</button>
-    </div>
+    <!-- ===================== HOME VIEW ===================== -->
+    <section id="view-home" class="view">
 
-    <div class="transcript" id="transcript">
-      <div class="t-head"><span>Transcript</span><span id="listenState">Idle</span></div>
-      <div id="log" class="log"></div>
-    </div>
-
-    <div class="stage">
-      <nav class="sideMenu">
-        <button class="tab" data-tab="memory">Memory</button>
-        <button class="tab" data-tab="chat">Chat</button>
-        <button class="tab" data-tab="soul">Soul</button>
-        <button class="tab" data-tab="setting">Setting</button>
-      </nav>
-
-      <div class="orbWrap">
-        <div class="orb" id="orb"></div>
-        <video id="mediaView" class="mediaView hidden" autoplay playsinline muted></video>
-        <button id="closeMedia" class="closeMedia hidden">✕</button>
+      <div class="greetBlock">
+        <div class="greetLine" id="greetLine">শুভ সকাল,</div>
+        <div class="greetName" id="greetName">বন্ধু</div>
+      </div>
+      <div class="statusRow">
+        <span id="stateText">Idle</span>
+        <span id="modeBadge" class="badge">⚡ Local mode</span>
       </div>
 
-      <div class="voiceToggle">
-        <button class="vOpt" data-voice="orb">Orb</button>
-        <button class="vOpt" data-voice="female">Female</button>
-        <button class="vOpt active" data-voice="male">Male</button>
+      <div class="orbStage">
+        <div class="ring r1" id="ring1"></div>
+        <div class="ring r2" id="ring2"></div>
+        <div class="orbCenter">
+          <div class="orbEyebrow" id="orbEyebrow">তোমার তাইয়েবা</div>
+          <div class="orbName" id="orbName">TAIYEBA</div>
+          <div class="orbBar" id="orbBar"></div>
+          <div class="orbState" id="orbState">IDLE</div>
+        </div>
       </div>
-    </div>
 
-    <div class="controls">
-      <button id="typeBtn" class="roundBtn" title="Type a message">⌨️</button>
-      <button id="stopBtn" class="stopBtn">⏹ Stop AI</button>
-      <button id="micBtn" class="roundBtn" title="Hold to talk">🎤</button>
-    </div>
+      <div class="rowGap">
+        <button id="camBtn" class="miniBtn">📷 লাইভ ক্যামেরা</button>
+        <button id="shareBtn" class="miniBtn">🖥️ স্ক্রিন শেয়ার</button>
+      </div>
 
-    <!-- Panels -->
-    <div class="panel hidden" id="panel-memory">
-      <h3>Memory</h3>
-      <p class="hint">তাইয়েবা তোমার সাথে কথোপকথন থেকে কিছু তথ্য মনে রাখে (এই ব্রাউজারেই, লোকালি)।</p>
+      <video id="mediaView" class="mediaView hidden" autoplay playsinline muted></video>
+      <button id="closeMedia" class="closeMedia hidden">বন্ধ করো ✕</button>
+
+      <div class="quickRow">
+        <button class="quickBtn" data-quick="music">🎵<br>গান</button>
+        <button class="quickBtn" data-quick="study">📖<br>পড়াশোনা</button>
+        <button class="quickBtn" data-quick="journal">✎<br>ডায়েরি</button>
+      </div>
+
+      <div class="widgetRow">
+        <div class="widget">
+          <div class="wLabel">☁ আবহাওয়া</div>
+          <div class="wValue" id="weatherValue">লোড হচ্ছে…</div>
+        </div>
+        <div class="widget">
+          <div class="wLabel">📅 আজ</div>
+          <div class="wValue" id="todayValue">—</div>
+        </div>
+        <div class="widget" id="moodWidget">
+          <div class="wLabel">♥ মন</div>
+          <div class="wValue" id="moodValue">উষ্ণ</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== CHAT VIEW ===================== -->
+    <section id="view-chat" class="view hidden">
+      <div class="chatHead">তাইয়েবার সাথে কথা</div>
+      <div class="transcript" id="transcript">
+        <div id="log" class="log"></div>
+      </div>
+    </section>
+
+    <!-- ===================== MEMORIES VIEW ===================== -->
+    <section id="view-memories" class="view hidden">
+      <div class="chatHead">মেমরি</div>
+      <p class="hint">তাইয়েবা তোমার সাথে কথোপকথন থেকে কিছু কথা মনে রাখে (শুধু এই ফোনেই, লোকালি)।</p>
       <ul id="memoryList" class="memList"></ul>
       <button id="clearMemory" class="smallBtn">মেমরি মুছুন</button>
+    </section>
+
+    <!-- bottom input bar: shown on Home + Chat -->
+    <div class="inputBar" id="inputBar">
+      <button id="micBtn" class="inputMic">🎙</button>
+      <input id="typeInput" type="text" placeholder="তাইয়েবাকে কিছু জিজ্ঞেস করো...">
+      <button id="sendType" class="inputSend">➤</button>
     </div>
 
-    <div class="panel hidden" id="panel-chat">
-      <h3>Chat</h3>
-      <textarea id="typeInput" placeholder="এখানে লিখুন..."></textarea>
-      <button id="sendType" class="smallBtn">পাঠান</button>
+    <nav class="bottomNav">
+      <button class="navBtn active" data-view="home">🏠<br>Home</button>
+      <button class="navBtn" data-view="scan">⌕<br>Scan</button>
+      <button id="stopBtn" class="navCenter">■</button>
+      <button class="navBtn" data-view="memories">◷<br>Memories</button>
+      <button class="navBtn" data-view="chat">💬<br>Chat</button>
+    </nav>
+
+    <!-- ===================== SIDE MENU / PANELS ===================== -->
+    <div class="overlay hidden" id="overlay"></div>
+
+    <div class="panel hidden" id="panel-menu">
+      <h3>মেনু</h3>
+      <button class="menuItem" data-open="soul">Soul — ব্যক্তিত্ব</button>
+      <button class="menuItem" data-open="setting">Setting</button>
+      <button class="menuItem" id="menuClearMemory">মেমরি মুছুন</button>
     </div>
 
     <div class="panel hidden" id="panel-soul">
       <h3>Soul (ব্যক্তিত্ব)</h3>
-      <label>নাম</label>
+      <label>AI-এর নাম</label>
       <input id="aiName" type="text" value="Taiyeba">
+      <label>তোমার নাম (গ্রিটিং-এ দেখাবে)</label>
+      <input id="userName" type="text" placeholder="যেমন: আজমীর">
       <label>কথার ধরন</label>
       <select id="aiTone">
+        <option value="warm">আপনজনের মতো উষ্ণ</option>
         <option value="friendly">বন্ধুত্বপূর্ণ</option>
         <option value="formal">আনুষ্ঠানিক</option>
         <option value="funny">মজার</option>
@@ -88,6 +135,12 @@
         <option value="bn-BD">বাংলা</option>
         <option value="en-US">English</option>
       </select>
+      <label>কণ্ঠস্বর</label>
+      <div class="voiceToggle">
+        <button class="vOpt" data-voice="orb">Orb</button>
+        <button class="vOpt" data-voice="female">Female</button>
+        <button class="vOpt active" data-voice="male">Male</button>
+      </div>
       <label>AI API Key (ঐচ্ছিক, আপনার নিজের)</label>
       <input id="apiKey" type="password" placeholder="sk-...">
       <p class="hint">কী না দিলে, তাইয়েবা সহজ নিয়ম-ভিত্তিক উত্তর দেবে। দিলে real AI উত্তর দেবে।</p>

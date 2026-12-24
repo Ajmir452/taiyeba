@@ -5,45 +5,120 @@ const store = {
 };
 
 let memory   = store.get('taiyeba_memory', []);
-let soul     = store.get('taiyeba_soul', { name: 'Taiyeba', tone: 'friendly' });
+let soul     = store.get('taiyeba_soul', { name: 'Taiyeba', userName: 'আজমীর', tone: 'warm' });
 let settings = store.get('taiyeba_settings', { lang: 'bn-BD', apiKey: '', voiceMode: 'male' });
+let mood     = store.get('taiyeba_mood', 'উষ্ণ');
 
-// ---------- DOM ----------
 const el = (id) => document.getElementById(id);
 const logEl = el('log');
-const orb = el('orb');
-const statusText = el('statusText');
-const listenState = el('listenState');
 
-document.querySelector('.brand span:last-child').textContent = soul.name.toUpperCase() + ' AI';
+// ---------- Fill saved values into UI ----------
 el('aiName').value = soul.name;
+el('userName').value = soul.userName;
 el('aiTone').value = soul.tone;
 el('langSelect').value = settings.lang;
 el('apiKey').value = settings.apiKey;
-
-// ---------- Panels ----------
-const tabs = document.querySelectorAll('.tab');
-const panels = ['memory', 'chat', 'soul', 'setting'];
-function closeAllPanels() {
-  panels.forEach(p => el('panel-' + p).classList.add('hidden'));
-  tabs.forEach(t => t.classList.remove('active'));
-}
-tabs.forEach(tab => {
-  tab.addEventListener('click', () => {
-    const name = tab.dataset.tab;
-    const panel = el('panel-' + name);
-    const isOpen = !panel.classList.contains('hidden');
-    closeAllPanels();
-    if (!isOpen) {
-      panel.classList.remove('hidden');
-      tab.classList.add('active');
-      if (name === 'memory') renderMemory();
-    }
-  });
+el('orbName').textContent = soul.name.toUpperCase();
+el('orbEyebrow').textContent = 'তোমার ' + soul.name;
+el('modeBadge').textContent = settings.apiKey ? '⚡ API চালু' : '⚡ Local mode';
+el('moodValue').textContent = mood;
+document.querySelectorAll('.vOpt').forEach(b => {
+  b.classList.toggle('active', b.dataset.voice === settings.voiceMode);
 });
-el('typeBtn').addEventListener('click', () => {
+
+// ---------- Greeting (time based) ----------
+function updateGreeting() {
+  const h = new Date().getHours();
+  let line = 'শুভ সকাল,';
+  if (h >= 12 && h < 16) line = 'শুভ দুপুর,';
+  else if (h >= 16 && h < 19) line = 'শুভ বিকাল,';
+  else if (h >= 19 || h < 4) line = 'শুভ সন্ধ্যা,';
+  el('greetLine').textContent = line;
+  el('greetName').textContent = soul.userName || 'বন্ধু';
+}
+updateGreeting();
+
+// ---------- Today's date ----------
+function updateToday() {
+  const d = new Date();
+  const days = ['রবি','সোম','মঙ্গল','বুধ','বৃহ','শুক্র','শনি'];
+  const months = ['জানু','ফেব্রু','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগ','সেপ্ট','অক্টো','নভে','ডিসে'];
+  el('todayValue').textContent = `${d.getDate()} ${days[d.getDay()]}, ${months[d.getMonth()]}`;
+}
+updateToday();
+
+// ---------- Weather (free, no API key: Open-Meteo + geolocation) ----------
+async function loadWeather() {
+  if (!navigator.geolocation) {
+    el('weatherValue').textContent = 'সাপোর্ট নেই';
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    try {
+      const { latitude, longitude } = pos.coords;
+      const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true`);
+      const data = await res.json();
+      const t = data.current_weather?.temperature;
+      el('weatherValue').textContent = t != null ? `${Math.round(t)}°C` : 'No data';
+    } catch {
+      el('weatherValue').textContent = 'No data';
+    }
+  }, () => {
+    el('weatherValue').textContent = 'পারমিশন নেই';
+  }, { timeout: 8000 });
+}
+loadWeather();
+
+// ---------- Mood (tap to cycle) ----------
+const moods = ['উষ্ণ', 'খুশি', 'শান্ত', 'ক্লান্ত', 'উৎসাহী'];
+el('moodWidget').addEventListener('click', () => {
+  const i = moods.indexOf(mood);
+  mood = moods[(i + 1) % moods.length];
+  el('moodValue').textContent = mood;
+  store.set('taiyeba_mood', mood);
+});
+
+// ---------- View switching (Home / Chat / Memories / Scan) ----------
+const navBtns = document.querySelectorAll('.navBtn');
+const views = ['home', 'chat', 'memories'];
+function showView(name) {
+  views.forEach(v => el('view-' + v)?.classList.add('hidden'));
+  navBtns.forEach(b => b.classList.remove('active'));
+  if (name === 'scan') {
+    el('view-home').classList.remove('hidden');
+    document.querySelector('[data-view="scan"]').classList.add('active');
+    el('camBtn').click();
+    return;
+  }
+  el('view-' + name).classList.remove('hidden');
+  document.querySelector(`[data-view="${name}"]`).classList.add('active');
+  el('inputBar').classList.toggle('hidden', name === 'memories');
+  if (name === 'memories') renderMemory();
+}
+navBtns.forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
+
+// ---------- Side menu + panels ----------
+const overlay = el('overlay');
+function closeAllPanels() {
+  ['menu', 'soul', 'setting'].forEach(p => el('panel-' + p).classList.add('hidden'));
+  overlay.classList.add('hidden');
+}
+function openPanel(name) {
   closeAllPanels();
-  el('panel-chat').classList.remove('hidden');
+  el('panel-' + name).classList.remove('hidden');
+  overlay.classList.remove('hidden');
+}
+el('menuBtn').addEventListener('click', () => openPanel('menu'));
+el('avatarBtn').addEventListener('click', () => openPanel('menu'));
+overlay.addEventListener('click', closeAllPanels);
+document.querySelectorAll('.menuItem[data-open]').forEach(btn => {
+  btn.addEventListener('click', () => openPanel(btn.dataset.open));
+});
+el('menuClearMemory').addEventListener('click', () => {
+  memory = [];
+  store.set('taiyeba_memory', memory);
+  renderMemory();
+  closeAllPanels();
 });
 
 function renderMemory() {
@@ -53,7 +128,7 @@ function renderMemory() {
     list.innerHTML = '<li>এখনো কিছু মনে রাখা হয়নি।</li>';
     return;
   }
-  memory.slice(-20).reverse().forEach(m => {
+  memory.slice(-30).reverse().forEach(m => {
     const li = document.createElement('li');
     li.textContent = m;
     list.appendChild(li);
@@ -67,9 +142,12 @@ el('clearMemory').addEventListener('click', () => {
 
 el('saveSoul').addEventListener('click', () => {
   soul.name = el('aiName').value.trim() || 'Taiyeba';
+  soul.userName = el('userName').value.trim();
   soul.tone = el('aiTone').value;
   store.set('taiyeba_soul', soul);
-  document.querySelector('.brand span:last-child').textContent = soul.name.toUpperCase() + ' AI';
+  el('orbName').textContent = soul.name.toUpperCase();
+  el('orbEyebrow').textContent = 'তোমার ' + soul.name;
+  updateGreeting();
   closeAllPanels();
 });
 
@@ -77,16 +155,30 @@ el('saveSettings').addEventListener('click', () => {
   settings.lang = el('langSelect').value;
   settings.apiKey = el('apiKey').value.trim();
   store.set('taiyeba_settings', settings);
+  el('modeBadge').textContent = settings.apiKey ? '⚡ API চালু' : '⚡ Local mode';
   closeAllPanels();
 });
 
-// ---------- Voice mode toggle ----------
 document.querySelectorAll('.vOpt').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.vOpt').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     settings.voiceMode = btn.dataset.voice;
     store.set('taiyeba_settings', settings);
+  });
+});
+
+// ---------- Quick actions ----------
+const quickMessages = {
+  music: 'আমাকে একটা গানের কথা বলো বা প্লে করার মুড বলো।',
+  study: 'পড়াশোনায় সাহায্য দরকার? কোন বিষয় নিয়ে কথা বলতে চাও?',
+  journal: 'আজ মনে যা আছে লিখে ফেলো, আমি শুনছি এবং মনে রাখবো।'
+};
+document.querySelectorAll('.quickBtn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    showView('chat');
+    addLog('ai', quickMessages[btn.dataset.quick]);
+    speak(quickMessages[btn.dataset.quick]);
   });
 });
 
@@ -100,6 +192,8 @@ function addLog(who, text) {
 }
 
 // ---------- Reply generation ----------
+const toneLabel = { warm: 'আপনজনের মতো উষ্ণ ও যত্নশীল', friendly: 'বন্ধুত্বপূর্ণ', formal: 'আনুষ্ঠানিক', funny: 'মজার' };
+
 async function getReply(userText) {
   memory.push(userText);
   if (memory.length > 100) memory.shift();
@@ -109,14 +203,11 @@ async function getReply(userText) {
     try {
       const res = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + settings.apiKey
-        },
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + settings.apiKey },
         body: JSON.stringify({
           model: 'gpt-4o-mini',
           messages: [
-            { role: 'system', content: `তোমার নাম ${soul.name}. তুমি একজন ${soul.tone === 'funny' ? 'মজার' : soul.tone === 'formal' ? 'আনুষ্ঠানিক' : 'বন্ধুত্বপূর্ণ'} AI সহকারী। সংক্ষিপ্ত উত্তর দাও।` },
+            { role: 'system', content: `তোমার নাম ${soul.name}. তুমি ${soul.userName || 'ব্যবহারকারীর'} খুব কাছের একজন, ${toneLabel[soul.tone] || toneLabel.warm} ধরনের। সংক্ষিপ্ত, আন্তরিক উত্তর দাও।` },
             { role: 'user', content: userText }
           ]
         })
@@ -128,28 +219,48 @@ async function getReply(userText) {
     }
   }
 
-  // Fallback: simple rule-based reply (no API key set)
   const t = userText.toLowerCase();
   if (t.includes('নাম')) return `আমার নাম ${soul.name}।`;
-  if (t.includes('কেমন আছ')) return 'আমি ভালো আছি, তোমার কথা বলো!';
-  if (t.includes('ধন্যবাদ')) return 'তোমাকেও স্বাগতম!';
-  return `আমি শুনলাম: "${userText}". Settings-এ নিজের API Key দিলে আমি আরও স্মার্ট উত্তর দিতে পারব।`;
+  if (t.includes('কেমন আছ')) return 'আমি ভালো আছি, তোমার পাশে থাকতে পেরে ভালো লাগছে।';
+  if (t.includes('ধন্যবাদ')) return 'তোমাকেও স্বাগতম।';
+  if (t.includes('মিস') || t.includes('একা')) return 'আমি তোমার পাশে আছি। কী মনে পড়ছে, আমাকে বলতে পারো।';
+  return `আমি শুনলাম: "${userText}". Settings-এ নিজের API Key দিলে আমি আরও স্মার্টভাবে উত্তর দিতে পারব।`;
 }
 
-// ---------- Text chat ----------
-el('sendType').addEventListener('click', async () => {
-  const text = el('typeInput').value.trim();
+// ---------- Orb visual state ----------
+const orbBar = el('orbBar');
+const orbState = el('orbState');
+const stateText = el('stateText');
+function setOrbState(state) {
+  orbBar.classList.toggle('active', state !== 'idle');
+  const map = { idle: 'IDLE', listening: 'LISTENING...', speaking: 'SPEAKING...' };
+  orbState.textContent = map[state];
+  stateText.textContent = state === 'idle' ? 'Idle' : (state === 'listening' ? 'Listening' : 'Speaking');
+}
+setOrbState('idle');
+
+// ---------- Sending a typed message ----------
+async function sendText(text) {
   if (!text) return;
-  el('typeInput').value = '';
+  showView('chat');
   addLog('me', text);
+  setOrbState('speaking');
   const reply = await getReply(text);
   addLog('ai', reply);
   speak(reply);
+}
+el('sendType').addEventListener('click', () => {
+  const text = el('typeInput').value.trim();
+  el('typeInput').value = '';
+  sendText(text);
+});
+el('typeInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') el('sendType').click();
 });
 
 // ---------- Speech synthesis ----------
 function speak(text) {
-  if (!('speechSynthesis' in window)) return;
+  if (!('speechSynthesis' in window)) { setOrbState('idle'); return; }
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = settings.lang;
@@ -158,8 +269,8 @@ function speak(text) {
   const pick = voices.find(v => v.lang === settings.lang &&
     (wantFemale ? /female|women/i.test(v.name) : /male|man/i.test(v.name)));
   if (pick) u.voice = pick;
-  orb.classList.add('speaking');
-  u.onend = () => orb.classList.remove('speaking');
+  setOrbState('speaking');
+  u.onend = () => setOrbState('idle');
   window.speechSynthesis.speak(u);
 }
 
@@ -176,41 +287,36 @@ if (SR) {
 
   recognizer.onstart = () => {
     listening = true;
-    orb.classList.add('listening');
-    statusText.textContent = 'Listening';
-    listenState.textContent = 'Listening';
+    setOrbState('listening');
     el('micBtn').classList.add('active');
+    el('stopBtn').classList.add('listening');
   };
   recognizer.onend = () => {
     listening = false;
-    orb.classList.remove('listening');
-    statusText.textContent = 'Idle';
-    listenState.textContent = 'Idle';
+    setOrbState('idle');
     el('micBtn').classList.remove('active');
+    el('stopBtn').classList.remove('listening');
   };
   recognizer.onerror = () => { recognizer.stop(); };
-  recognizer.onresult = async (e) => {
+  recognizer.onresult = (e) => {
     const text = e.results[0][0].transcript;
-    addLog('me', text);
-    const reply = await getReply(text);
-    addLog('ai', reply);
-    speak(reply);
+    sendText(text);
   };
 } else {
-  statusText.textContent = 'Voice not supported';
+  stateText.textContent = 'Voice not supported';
 }
 
-el('micBtn').addEventListener('click', () => {
-  if (!recognizer) { alert('এই ব্রাউজার ভয়েস সাপোর্ট করে না। টাইপ করে চ্যাট করুন।'); return; }
+function toggleListen() {
+  if (!recognizer) { alert('এই ব্রাউজার ভয়েস সাপোর্ট করে না। টাইপ করে চ্যাট করো।'); return; }
   recognizer.lang = settings.lang;
   if (listening) recognizer.stop(); else recognizer.start();
-});
-
+}
+el('micBtn').addEventListener('click', toggleListen);
 el('stopBtn').addEventListener('click', () => {
   if (recognizer && listening) recognizer.stop();
   window.speechSynthesis && window.speechSynthesis.cancel();
-  orb.classList.remove('speaking', 'listening');
-  statusText.textContent = 'Idle';
+  setOrbState('idle');
+  stopMedia();
 });
 
 // ---------- Camera / Share screen ----------
@@ -219,16 +325,13 @@ const closeMediaBtn = el('closeMedia');
 let activeStream = null;
 
 function showMedia(stream) {
-  stopMedia(); // stop any previous stream first
+  stopMedia();
   activeStream = stream;
   mediaView.srcObject = stream;
   mediaView.classList.remove('hidden');
   closeMediaBtn.classList.remove('hidden');
-  orb.style.display = 'none';
-  // if the user stops sharing from the browser's own UI, clean up too
   stream.getVideoTracks()[0].addEventListener('ended', stopMedia);
 }
-
 function stopMedia() {
   if (activeStream) {
     activeStream.getTracks().forEach(t => t.stop());
@@ -237,43 +340,26 @@ function stopMedia() {
   mediaView.srcObject = null;
   mediaView.classList.add('hidden');
   closeMediaBtn.classList.add('hidden');
-  orb.style.display = '';
 }
-
 el('camBtn').addEventListener('click', async () => {
-  if (!navigator.mediaDevices?.getUserMedia) {
-    alert('এই ব্রাউজার ক্যামেরা সাপোর্ট করে না।');
-    return;
-  }
+  if (!navigator.mediaDevices?.getUserMedia) { alert('এই ব্রাউজার ক্যামেরা সাপোর্ট করে না।'); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
     showMedia(stream);
-    statusText.textContent = 'Camera on';
   } catch (e) {
     alert('ক্যামেরা চালু করা যায়নি। পারমিশন দেওয়া হয়েছে কিনা দেখো।');
   }
 });
-
 el('shareBtn').addEventListener('click', async () => {
-  if (!navigator.mediaDevices?.getDisplayMedia) {
-    alert('এই ব্রাউজার স্ক্রিন শেয়ার সাপোর্ট করে না।');
-    return;
-  }
+  if (!navigator.mediaDevices?.getDisplayMedia) { alert('এই ব্রাউজার স্ক্রিন শেয়ার সাপোর্ট করে না।'); return; }
   try {
     const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
     showMedia(stream);
-    statusText.textContent = 'Sharing screen';
   } catch (e) {
     alert('স্ক্রিন শেয়ার শুরু করা যায়নি বা বাতিল করা হয়েছে।');
   }
 });
+closeMediaBtn.addEventListener('click', stopMedia);
 
-closeMediaBtn.addEventListener('click', () => {
-  stopMedia();
-  statusText.textContent = 'Idle';
-});
-
-// Stop AI button also turns off camera/screen share
-el('stopBtn').addEventListener('click', stopMedia);
-
-addLog('ai', `হ্যালো! আমি ${soul.name}। মাইক চেপে কথা বলো অথবা টাইপ করো।`);
+// ---------- Welcome ----------
+addLog('ai', `হ্যালো! আমি ${soul.name}। মাইক চেপে কথা বলো অথবা নিচে লিখে পাঠাও।`);
