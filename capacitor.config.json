@@ -1,0 +1,9 @@
+{
+  "appId": "com.taiyeba.ai",
+  "appName": "Taiyeba AI",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true
+  }
+}
