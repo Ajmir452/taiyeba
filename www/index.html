@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Taiyeba AI</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="phone">
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot"></span>
+        <span>TAIYEBA AI</span>
+      </div>
+      <div class="status" id="statusText">Idle</div>
+    </header>
+
+    <div class="actions">
+      <button id="camBtn" class="pillBtn">📷 Live camera</button>
+      <button id="shareBtn" class="pillBtn">🖥️ Share screen</button>
+    </div>
+
+    <div class="transcript" id="transcript">
+      <div class="t-head"><span>Transcript</span><span id="listenState">Idle</span></div>
+      <div id="log" class="log"></div>
+    </div>
+
+    <div class="stage">
+      <nav class="sideMenu">
+        <button class="tab" data-tab="memory">Memory</button>
+        <button class="tab" data-tab="chat">Chat</button>
+        <button class="tab" data-tab="soul">Soul</button>
+        <button class="tab" data-tab="setting">Setting</button>
+      </nav>
+
+      <div class="orbWrap">
+        <div class="orb" id="orb"></div>
+        <video id="mediaView" class="mediaView hidden" autoplay playsinline muted></video>
+        <button id="closeMedia" class="closeMedia hidden">✕</button>
+      </div>
+
+      <div class="voiceToggle">
+        <button class="vOpt" data-voice="orb">Orb</button>
+        <button class="vOpt" data-voice="female">Female</button>
+        <button class="vOpt active" data-voice="male">Male</button>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="typeBtn" class="roundBtn" title="Type a message">⌨️</button>
+      <button id="stopBtn" class="stopBtn">⏹ Stop AI</button>
+      <button id="micBtn" class="roundBtn" title="Hold to talk">🎤</button>
+    </div>
+
+    <!-- Panels -->
+    <div class="panel hidden" id="panel-memory">
+      <h3>Memory</h3>
+      <p class="hint">তাইয়েবা তোমার সাথে কথোপকথন থেকে কিছু তথ্য মনে রাখে (এই ব্রাউজারেই, লোকালি)।</p>
+      <ul id="memoryList" class="memList"></ul>
+      <button id="clearMemory" class="smallBtn">মেমরি মুছুন</button>
+    </div>
+
+    <div class="panel hidden" id="panel-chat">
+      <h3>Chat</h3>
+      <textarea id="typeInput" placeholder="এখানে লিখুন..."></textarea>
+      <button id="sendType" class="smallBtn">পাঠান</button>
+    </div>
+
+    <div class="panel hidden" id="panel-soul">
+      <h3>Soul (ব্যক্তিত্ব)</h3>
+      <label>নাম</label>
+      <input id="aiName" type="text" value="Taiyeba">
+      <label>কথার ধরন</label>
+      <select id="aiTone">
+        <option value="friendly">বন্ধুত্বপূর্ণ</option>
+        <option value="formal">আনুষ্ঠানিক</option>
+        <option value="funny">মজার</option>
+      </select>
+      <button id="saveSoul" class="smallBtn">সংরক্ষণ করুন</button>
+    </div>
+
+    <div class="panel hidden" id="panel-setting">
+      <h3>Setting</h3>
+      <label>ভাষা</label>
+      <select id="langSelect">
+        <option value="bn-BD">বাংলা</option>
+        <option value="en-US">English</option>
+      </select>
+      <label>AI API Key (ঐচ্ছিক, আপনার নিজের)</label>
+      <input id="apiKey" type="password" placeholder="sk-...">
+      <p class="hint">কী না দিলে, তাইয়েবা সহজ নিয়ম-ভিত্তিক উত্তর দেবে। দিলে real AI উত্তর দেবে।</p>
+      <button id="saveSettings" class="smallBtn">সংরক্ষণ করুন</button>
+    </div>
+
+  </div>
+
+<script src="script.js"></script>
+</body>
+</html>
