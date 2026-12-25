@@ -204,6 +204,7 @@ function runActions(actions, box) {
   let opened = false;
   for (const [type, arg] of actions) {
     let url = '', label = '';
+    if (type === 'mood') showMood(arg.toLowerCase());
     if (type === 'youtube') { url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(arg); label = '▶️ YouTube খুলুন'; }
     if (type === 'whatsapp') {
       const [num, ...msg] = arg.split('|');
@@ -219,6 +220,29 @@ function runActions(actions, box) {
     }
   }
 }
+// ---------- Mood: colour + pop-up face ----------
+const MOODS = {
+  warm:    { label: 'উষ্ণ',   color: '#8a6fff', eyes: 'M30 44q8-9 16 0M54 44q8-9 16 0', mouth: 'M34 62q16 14 32 0' },
+  happy:   { label: 'খুশি',   color: '#e8a21c', eyes: 'M30 45q8-11 16 0M54 45q8-11 16 0', mouth: 'M32 58q18 28 36 0z' },
+  love:    { label: 'আদুরে',  color: '#ff5fa8', eyes: 'M38 49l-9-9q0-8 9-2q9-6 9 2zM62 49l-9-9q0-8 9-2q9-6 9 2z', mouth: 'M36 62q14 14 28 0' },
+  sad:     { label: 'মন খারাপ', color: '#3f7fd6', eyes: 'M30 42q8 7 16 2M54 44q8 5 16-2', mouth: 'M36 70q14-14 28 0' },
+  annoyed: { label: 'বিরক্ত',  color: '#d9534f', eyes: 'M30 39l16 7M70 39l-16 7M34 49h8M58 49h8', mouth: 'M36 68h28' }
+};
+let faceTimer = null;
+function showMood(name) {
+  const m = MOODS[name];
+  if (!m) return;
+  mood = m.label;
+  el('moodValue').textContent = mood;
+  store.set('taiyeba_mood', mood);
+  document.body.style.setProperty('--mood', m.color);
+  const face = el('face');
+  face.innerHTML = `<svg viewBox="0 0 100 100"><circle cx="50" cy="52" r="44" fill="${m.color}"/><path d="M50 8V1" stroke="${m.color}" stroke-width="3"/><circle cx="50" cy="3" r="3" fill="#fff"/><path d="${m.eyes}" stroke="#1a1033" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="${m.mouth}" stroke="#1a1033" stroke-width="4" stroke-linecap="round" fill="none"/></svg>`;
+  face.classList.add('show');
+  clearTimeout(faceTimer);
+  faceTimer = setTimeout(() => face.classList.remove('show'), 4000);
+}
+
 function renderTasks() {
   const list = el('taskList');
   list.textContent = '';
@@ -258,6 +282,7 @@ function systemPrompt() {
 [[call:নম্বর]]
 [[remember:মনে রাখার তথ্য]]
 [[task:নতুন কাজ]]
+প্রতিটা উত্তরের শেষে তোমার অনুভূতির একটা ট্যাগ অবশ্যই দাও: [[mood:warm]] বা [[mood:happy]] বা [[mood:love]] বা [[mood:sad]] বা [[mood:annoyed]]
 তুমি নিজে মেসেজ পাঠাও না বা কল করো না; অ্যাপ শুধু খুলে দেয়।`;
 }
 
@@ -275,9 +300,12 @@ async function getReply(userText) {
   for (let i = 0; i < MODELS.length; i++) {
     const model = MODELS[i];
     const note = wantsNews && !search ? '\nএখন লাইভ খবর আনা যাচ্ছে না। সেটা পরিষ্কার বলো, কোনো খবর বানিয়ে বলবে না।' : '';
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 25000);
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
+        signal: ctrl.signal,
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.apiKey },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: systemPrompt() + note }] }, contents, ...(search ? { tools: [{ google_search: {} }] } : {}) })
       });
@@ -292,15 +320,18 @@ async function getReply(userText) {
       let text = (c?.content?.parts || []).map(p => p.text || '').join('');
       if (!text) break;
       const actions = [];
-      text = text.replace(/\[\[(youtube|whatsapp|call|remember|task):([\s\S]*?)\]\]/g, (_, t, a) => { actions.push([t, a.trim()]); return ''; }).trim() || 'ঠিক আছে।';
+      text = text.replace(/\[\[(youtube|whatsapp|call|remember|task|mood):([\s\S]*?)\]\]/g, (_, t, a) => { actions.push([t, a.trim()]); return ''; }).trim() || 'ঠিক আছে।';
       history.push({ role: 'user', text: userText }, { role: 'model', text });
       history = history.slice(-40);
       store.set('taiyeba_history', history);
       const sources = (c.groundingMetadata?.groundingChunks || []).filter(g => /^https:/.test(g.web?.uri)).slice(0, 4);
       return { text, actions, sources };
     } catch (e) {
-      error = 'ইন্টারনেট সংযোগ চেক করুন';
+      if (search) { search = false; i--; continue; }
+      error = e.name === 'AbortError' ? 'অনেকক্ষণ সাড়া নেই। ইন্টারনেট চেক করে আবার চেষ্টা করুন' : 'ইন্টারনেট সংযোগ চেক করুন';
       break;
+    } finally {
+      clearTimeout(timer);
     }
   }
   return { text: 'দুঃখিত, উত্তর আনা গেল না: ' + error };
@@ -312,6 +343,7 @@ function setOrbState(state) {
   const map = { idle: 'IDLE', listening: 'LISTENING...', thinking: 'THINKING...', speaking: 'SPEAKING...' };
   el('orbState').textContent = map[state];
   el('stateText').textContent = map[state];
+  document.body.dataset.state = state;
   el('micBtn').classList.toggle('active', state === 'listening');
   el('stopBtn').classList.toggle('listening', state === 'listening');
 }
@@ -344,7 +376,7 @@ async function sendText(text) {
     await speak(reply.text);
   }
   if (mine === session) busy = false;
-  if (mine === session) { setOrbState('idle'); if (keepListening) listen(); }
+  if (mine === session) { setOrbState('idle'); if (keepListening) setTimeout(() => { if (keepListening && mine === session && !busy) listen(); }, 400); }
 }
 el('sendType').addEventListener('click', () => {
   if (busy) return;
@@ -387,8 +419,16 @@ async function hearOnce() {
     const perm = await nativeSR.requestPermissions();
     if (perm.speechRecognition !== 'granted') throw new Error('মাইক পারমিশন দিন।');
     if (!(await nativeSR.available()).available) throw new Error('ফোনে Google Speech service নেই।');
-    const res = await nativeSR.start({ language: settings.lang, maxResults: 1, partialResults: false, popup: true });
-    return res?.matches?.[0] || '';
+    const options = { language: settings.lang, maxResults: 1, partialResults: false };
+    try {
+      // no Google popup, so the conversation feels continuous
+      const res = await nativeSR.start({ ...options, popup: false });
+      return res?.matches?.[0] || '';
+    } catch (e) {
+      if (/no match|no speech/i.test(e.message || '')) return '';
+      const res = await nativeSR.start({ ...options, popup: true });
+      return res?.matches?.[0] || '';
+    }
   }
   if (!WebSR) throw new Error('এই ব্রাউজারে ভয়েস চলে না।');
   return new Promise((resolve, reject) => {

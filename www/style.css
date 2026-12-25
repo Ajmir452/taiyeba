@@ -121,3 +121,25 @@ body{
 #lastAi{color:#c9bdfb}
 .rowGap{flex-wrap:wrap}.rowGap .miniBtn{min-width:40%}
 .log a{display:block;color:var(--accent1);margin-top:4px}
+
+/* rings, waveform, mood face */
+body{--mood:#8a6fff}
+.phone{background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--mood) 28%,#1a1033),#07060f 70%)}
+.ring{filter:drop-shadow(0 0 6px var(--mood))}
+.r3{width:240px;height:240px;border-width:1px;border-left-color:var(--accent1);border-top-color:#fff6;animation:spin2 9s linear infinite}
+.orbCenter{width:150px;height:150px;border-radius:50%;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  background:color-mix(in srgb,var(--mood) 18%,transparent);box-shadow:0 0 30px color-mix(in srgb,var(--mood) 45%,transparent)}
+.orbName{font-size:25px}
+.spark{position:absolute;font-style:normal;color:#dff;text-shadow:0 0 8px var(--accent1);animation:pulse 2s ease-in-out infinite}
+.orbBar,.orbBar.active{display:flex;gap:2px;align-items:center;justify-content:center;width:90px;height:18px;background:none;animation:none;opacity:.7}
+.orbBar b{width:3px;height:4px;border-radius:2px;background:var(--accent3)}
+.orbBar.active b{animation:wave .8s ease-in-out infinite}
+.orbBar b:nth-child(3n){animation-delay:.2s}.orbBar b:nth-child(3n+1){animation-delay:.45s}
+@keyframes wave{50%{height:18px}}
+body[data-state="speaking"] .r1,body[data-state="listening"] .r1{animation-duration:1.8s}
+body[data-state="speaking"] .r2,body[data-state="listening"] .r2{animation-duration:2.2s}
+#face{position:fixed;left:50%;bottom:110px;width:150px;height:150px;z-index:16;pointer-events:none;
+  transform:translateX(-50%) scale(0);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+#face.show{transform:translateX(-50%) scale(1)}
+#face svg{width:100%;height:100%;filter:drop-shadow(0 6px 18px #0008)}
+@media (prefers-reduced-motion: reduce){.spark,.orbBar b{animation:none!important}}
