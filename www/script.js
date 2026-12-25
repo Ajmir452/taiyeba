@@ -334,7 +334,7 @@ function grabFrame() {
 
 // ---------- Reply generation ----------
 const toneLabel = { warm: 'আপনজনের মতো উষ্ণ ও যত্নশীল', friendly: 'বন্ধুত্বপূর্ণ', formal: 'আনুষ্ঠানিক', funny: 'মজার' };
-const MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.5-flash'];
 
 function systemPrompt() {
   return `তোমার নাম ${soul.name} AI। তুমি ${soul.userName || 'ব্যবহারকারী'}-এর সহকারী, কথার ধরন ${toneLabel[soul.tone] || toneLabel.warm}। সংক্ষিপ্ত উত্তর দাও, কারণ উত্তর মুখে পড়ে শোনানো হয়।
@@ -367,7 +367,7 @@ async function getReply(userText) {
     const model = MODELS[i];
     const note = wantsNews && !search ? '\nএখন লাইভ খবর আনা যাচ্ছে না। সেটা পরিষ্কার বলো, কোনো খবর বানিয়ে বলবে না।' : '';
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 25000);
+    const timer = setTimeout(() => ctrl.abort(), 20000);
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
@@ -394,6 +394,7 @@ async function getReply(userText) {
       return { text, actions, sources };
     } catch (e) {
       if (search) { search = false; i--; continue; }
+      if (e.name === 'AbortError' && i < MODELS.length - 1) { error = 'অনেকক্ষণ সাড়া নেই'; continue; }
       error = e.name === 'AbortError' ? 'অনেকক্ষণ সাড়া নেই। ইন্টারনেট চেক করে আবার চেষ্টা করুন' : 'ইন্টারনেট সংযোগ চেক করুন';
       break;
     } finally {
