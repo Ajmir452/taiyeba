@@ -279,15 +279,40 @@ function pickVoice() {
       || pool[0];
 }
 
-function speak(text) {
-  if (!('speechSynthesis' in window)) { setOrbState('idle'); return; }
+async function speak(text) {
+  // Pause listening while Taiyeba talks, so it doesn't hear itself
+  if (recognizer && listening) { try { recognizer.stop(); } catch (e) {} }
+  setOrbState('speaking');
+
+  function doneSpeaking() {
+    if (keepListening && recognizer) { try { recognizer.start(); } catch (e) {} }
+    else setOrbState('idle');
+  }
+
+  // Android's WebView (used inside the packaged APK) does NOT reliably support
+  // the browser speechSynthesis API — getVoices() often returns nothing there.
+  // So inside the app we use the native Capacitor TTS plugin instead, which
+  // talks to Android's real text-to-speech engine directly.
+  const nativeTTS = window.Capacitor && window.Capacitor.isNativePlatform &&
+    window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
+
+  if (nativeTTS) {
+    try {
+      await nativeTTS.speak({ text, lang: settings.lang, rate: 1.0, pitch: 1.0, volume: 1.0, category: 'ambient' });
+    } catch (e) { /* ignore playback errors */ }
+    doneSpeaking();
+    return;
+  }
+
+  // Browser fallback (used when the page is opened directly in Chrome, e.g. via GitHub Pages)
+  if (!('speechSynthesis' in window)) { doneSpeaking(); return; }
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = settings.lang;
   const pick = pickVoice();
   if (pick) { u.voice = pick; u.lang = pick.lang; }
-  setOrbState('speaking');
-  u.onend = () => setOrbState('idle');
+  u.onend = doneSpeaking;
+  u.onerror = doneSpeaking;
   window.speechSynthesis.speak(u);
 }
 
@@ -297,7 +322,21 @@ if ('speechSynthesis' in window) {
 }
 
 // ---------- Voice diagnostics (helps figure out what's installed on this phone) ----------
-el('showVoices') && el('showVoices').addEventListener('click', () => {
+el('showVoices') && el('showVoices').addEventListener('click', async () => {
+  const nativeTTS = window.Capacitor && window.Capacitor.isNativePlatform &&
+    window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
+  if (nativeTTS) {
+    try {
+      const res = await nativeTTS.getSupportedVoices();
+      const voices = res.voices || [];
+      if (!voices.length) { alert('এই ফোনে কোনো ভয়েস পাওয়া যায়নি।'); return; }
+      const list = voices.map(v => `${v.name} — ${v.lang}`).join('\n');
+      alert(`(নেটিভ TTS) মোট ${voices.length}টা ভয়েস পাওয়া গেছে:\n\n${list}`);
+    } catch (e) {
+      alert('ভয়েস লিস্ট আনতে সমস্যা হয়েছে: ' + e.message);
+    }
+    return;
+  }
   const voices = window.speechSynthesis.getVoices();
   if (!voices.length) {
     alert('কোনো ভয়েস পাওয়া যায়নি এখনো। কয়েক সেকেন্ড পর আবার চেষ্টা করো, অথবা ফোনের Text-to-Speech সেটিংসে বাংলা ভয়েস ডাউনলোড করা আছে কিনা দেখো।');
@@ -312,11 +351,13 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognizer = null;
 let listening = false;
 
+let keepListening = false; // true = user wants always-on listening
+
 if (SR) {
   recognizer = new SR();
   recognizer.lang = settings.lang;
   recognizer.interimResults = false;
-  recognizer.continuous = false;
+  recognizer.continuous = true;
 
   recognizer.onstart = () => {
     listening = true;
@@ -326,13 +367,25 @@ if (SR) {
   };
   recognizer.onend = () => {
     listening = false;
-    setOrbState('idle');
     el('micBtn').classList.remove('active');
     el('stopBtn').classList.remove('listening');
+    if (keepListening) {
+      // the engine stops itself after a pause/timeout — restart automatically
+      setTimeout(() => { if (keepListening) { try { recognizer.start(); } catch (e) {} } }, 300);
+    } else {
+      setOrbState('idle');
+    }
   };
-  recognizer.onerror = () => { recognizer.stop(); };
+  recognizer.onerror = (e) => {
+    if (e.error === 'no-speech' || e.error === 'aborted') return; // harmless, onend will restart it
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      keepListening = false;
+      alert('মাইক পারমিশন দেওয়া নেই। ফোনের অ্যাপ সেটিংসে গিয়ে মাইক অনুমতি দাও।');
+    }
+  };
   recognizer.onresult = (e) => {
-    const text = e.results[0][0].transcript;
+    const last = e.results[e.results.length - 1];
+    const text = last[0].transcript;
     sendText(text);
   };
 } else {
@@ -342,10 +395,18 @@ if (SR) {
 function toggleListen() {
   if (!recognizer) { alert('এই ব্রাউজার ভয়েস সাপোর্ট করে না। টাইপ করে চ্যাট করো।'); return; }
   recognizer.lang = settings.lang;
-  if (listening) recognizer.stop(); else recognizer.start();
+  if (keepListening) {
+    keepListening = false;
+    if (listening) recognizer.stop();
+    setOrbState('idle');
+  } else {
+    keepListening = true;
+    try { recognizer.start(); } catch (e) {}
+  }
 }
 el('micBtn').addEventListener('click', toggleListen);
 el('stopBtn').addEventListener('click', () => {
+  keepListening = false;
   if (recognizer && listening) recognizer.stop();
   window.speechSynthesis && window.speechSynthesis.cancel();
   setOrbState('idle');
