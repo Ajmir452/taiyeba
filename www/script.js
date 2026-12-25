@@ -263,20 +263,49 @@ el('typeInput').addEventListener('keydown', (e) => {
 });
 
 // ---------- Speech synthesis ----------
+function pickVoice() {
+  const voices = window.speechSynthesis.getVoices();
+  const base = settings.lang.split('-')[0]; // 'bn' from 'bn-BD'
+  const sameLang = voices.filter(v => v.lang === settings.lang);
+  const sameBase = voices.filter(v => v.lang.toLowerCase().startsWith(base));
+  const pool = sameLang.length ? sameLang : sameBase;
+  if (!pool.length) return null;
+
+  const wantFemale = settings.voiceMode === 'female';
+  const genderWord = wantFemale ? /female|women|woman/i : /male|man/i;
+  // 1) exact lang + gender word in name, 2) same-base lang + gender word, 3) any voice in the pool
+  return pool.find(v => genderWord.test(v.name))
+      || voices.find(v => v.lang.toLowerCase().startsWith(base) && genderWord.test(v.name))
+      || pool[0];
+}
+
 function speak(text) {
   if (!('speechSynthesis' in window)) { setOrbState('idle'); return; }
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = settings.lang;
-  const voices = window.speechSynthesis.getVoices();
-  const wantFemale = settings.voiceMode === 'female';
-  const pick = voices.find(v => v.lang === settings.lang &&
-    (wantFemale ? /female|women/i.test(v.name) : /male|man/i.test(v.name)));
-  if (pick) u.voice = pick;
+  const pick = pickVoice();
+  if (pick) { u.voice = pick; u.lang = pick.lang; }
   setOrbState('speaking');
   u.onend = () => setOrbState('idle');
   window.speechSynthesis.speak(u);
 }
+
+// Voices load asynchronously on first page load in many WebViews.
+if ('speechSynthesis' in window) {
+  window.speechSynthesis.onvoiceschanged = () => { /* voices now ready */ };
+}
+
+// ---------- Voice diagnostics (helps figure out what's installed on this phone) ----------
+el('showVoices') && el('showVoices').addEventListener('click', () => {
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices.length) {
+    alert('কোনো ভয়েস পাওয়া যায়নি এখনো। কয়েক সেকেন্ড পর আবার চেষ্টা করো, অথবা ফোনের Text-to-Speech সেটিংসে বাংলা ভয়েস ডাউনলোড করা আছে কিনা দেখো।');
+    return;
+  }
+  const list = voices.map(v => `${v.name} — ${v.lang}`).join('\n');
+  alert(`মোট ${voices.length}টা ভয়েস পাওয়া গেছে:\n\n${list}`);
+});
 
 // ---------- Speech recognition ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
