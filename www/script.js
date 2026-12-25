@@ -245,7 +245,7 @@ function grabFrame() {
 
 // ---------- Reply generation ----------
 const toneLabel = { warm: 'আপনজনের মতো উষ্ণ ও যত্নশীল', friendly: 'বন্ধুত্বপূর্ণ', formal: 'আনুষ্ঠানিক', funny: 'মজার' };
-const MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash'];
+const MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
 
 function systemPrompt() {
   return `তোমার নাম ${soul.name} AI। তুমি ${soul.userName || 'ব্যবহারকারী'}-এর সহকারী, কথার ধরন ${toneLabel[soul.tone] || toneLabel.warm}। সংক্ষিপ্ত উত্তর দাও, কারণ উত্তর মুখে পড়ে শোনানো হয়।
@@ -269,16 +269,22 @@ async function getReply(userText) {
   const contents = history.slice(-12).map(h => ({ role: h.role, parts: [{ text: h.text }] }));
   contents.push({ role: 'user', parts });
   let error = 'অজানা কারণ';
-  for (const model of MODELS) {
+  // Google Search needs a paid project, so only ask for it on news questions
+  const wantsNews = /খবর|সংবাদ|news/i.test(userText);
+  let search = wantsNews;
+  for (let i = 0; i < MODELS.length; i++) {
+    const model = MODELS[i];
+    const note = wantsNews && !search ? '\nএখন লাইভ খবর আনা যাচ্ছে না। সেটা পরিষ্কার বলো, কোনো খবর বানিয়ে বলবে না।' : '';
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.apiKey },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: systemPrompt() }] }, contents, tools: [{ google_search: {} }] })
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: systemPrompt() + note }] }, contents, ...(search ? { tools: [{ google_search: {} }] } : {}) })
       });
       const data = await res.json();
       if (!res.ok) {
         error = data.error?.message || res.status;
+        if (search && (res.status === 429 || res.status === 400 || res.status === 403)) { search = false; i--; continue; }
         if (res.status === 404 || res.status === 429 || res.status === 503) continue;
         break;
       }
