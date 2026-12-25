@@ -201,21 +201,25 @@ async function getReply(userText) {
 
   if (settings.apiKey) {
     try {
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + settings.apiKey },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          messages: [
-            { role: 'system', content: `তোমার নাম ${soul.name}. তুমি ${soul.userName || 'ব্যবহারকারীর'} খুব কাছের একজন, ${toneLabel[soul.tone] || toneLabel.warm} ধরনের। সংক্ষিপ্ত, আন্তরিক উত্তর দাও।` },
-            { role: 'user', content: userText }
-          ]
-        })
-      });
+      const sysPrompt = `তোমার নাম ${soul.name}. তুমি ${soul.userName || 'ব্যবহারকারীর'} খুব কাছের একজন, ${toneLabel[soul.tone] || toneLabel.warm} ধরনের। সংক্ষিপ্ত, আন্তরিক উত্তর দাও।`;
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${settings.apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: sysPrompt }] },
+            contents: [{ role: 'user', parts: [{ text: userText }] }]
+          })
+        }
+      );
       const data = await res.json();
-      return data.choices?.[0]?.message?.content || 'দুঃখিত, উত্তর আনতে সমস্যা হয়েছে।';
+      const reply = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (reply) return reply.trim();
+      const reason = data.error?.message || 'অজানা কারণ';
+      return `দুঃখিত, API থেকে উত্তর আসেনি। কারণ: ${reason}। Setting-এ Gemini API Key ঠিক আছে কিনা দেখো।`;
     } catch (e) {
-      return 'API কল ব্যর্থ হয়েছে। ইন্টারনেট বা API Key চেক করো।';
+      return 'API কল ব্যর্থ হয়েছে — ইন্টারনেট সংযোগ অথবা API Key চেক করো।';
     }
   }
 
