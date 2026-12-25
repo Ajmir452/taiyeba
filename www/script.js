@@ -18,6 +18,7 @@ el('userName').value = soul.userName;
 el('aiTone').value = soul.tone;
 el('langSelect').value = settings.lang;
 el('apiKey').value = settings.apiKey;
+el('ytKey').value = settings.ytKey || '';
 el('orbName').textContent = soul.name.toUpperCase();
 el('orbEyebrow').textContent = 'তোমার ' + soul.name;
 el('modeBadge').textContent = settings.apiKey ? '⚡ API চালু' : '⚡ Local mode';
@@ -154,6 +155,7 @@ el('saveSoul').addEventListener('click', () => {
 el('saveSettings').addEventListener('click', () => {
   settings.lang = el('langSelect').value;
   settings.apiKey = el('apiKey').value.trim();
+  settings.ytKey = el('ytKey').value.trim();
   store.set('taiyeba_settings', settings);
   el('modeBadge').textContent = settings.apiKey ? '⚡ API চালু' : '⚡ Local mode';
   closeAllPanels();
@@ -177,7 +179,36 @@ const quickMessages = {
 document.querySelectorAll('.quickBtn').forEach(btn => {
   btn.addEventListener('click', () => sendText(quickMessages[btn.dataset.quick]));
 });
-el('newsBtn').addEventListener('click', () => sendText('আজকের বাংলাদেশের প্রধান ৫টি খবর সংক্ষেপে বলো।'));
+// Free RSS headlines, no API key. CapacitorHttp is built into the APK and is not blocked by CORS.
+const NEWS_FEEDS = ['https://news.google.com/rss?hl=bn&gl=BD&ceid=BD:bn', 'https://feeds.bbci.co.uk/bengali/rss.xml'];
+async function loadNews() {
+  if (busy) return;
+  busy = true;
+  const mine = session;
+  showView('chat');
+  addLog('me', 'আজকের খবর');
+  setOrbState('thinking');
+  let items = [];
+  for (const url of NEWS_FEEDS) {
+    try {
+      const http = window.Capacitor?.Plugins?.CapacitorHttp;
+      const xml = window.Capacitor?.isNativePlatform?.() && http
+        ? (await http.get({ url, responseType: 'text', connectTimeout: 10000, readTimeout: 10000 })).data
+        : await (await fetch(url, { signal: AbortSignal.timeout(10000) })).text();
+      items = [...new DOMParser().parseFromString(xml, 'text/xml').querySelectorAll('item')].slice(0, 5)
+        .map(i => ({ title: i.querySelector('title')?.textContent.trim(), link: i.querySelector('link')?.textContent.trim() }))
+        .filter(i => i.title);
+    } catch (e) {}
+    if (items.length) break;
+  }
+  if (mine !== session) return;
+  const text = items.length ? items.map((n, i) => `${i + 1}. ${n.title}`).join('\n') : 'খবর আনা গেল না। ইন্টারনেট চেক করুন।';
+  const line = addLog('ai', text);
+  items.forEach((n, i) => { if (/^https:/.test(n.link)) addLink(line, n.link, `🔗 খবর ${i + 1} পড়ুন`); });
+  await speak(text);
+  if (mine === session) { busy = false; setOrbState('idle'); }
+}
+el('newsBtn').addEventListener('click', loadNews);
 
 // ---------- Chat log + home transcript ----------
 let history = store.get('taiyeba_history', []);
@@ -200,12 +231,46 @@ function addLink(box, url, label) {
   a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = label;
   box.appendChild(a);
 }
+function copyText(text) {
+  const t = document.createElement('textarea');
+  t.value = text; document.body.appendChild(t); t.select();
+  const ok = document.execCommand('copy');
+  t.remove();
+  return ok;
+}
+// With a YouTube Data API key, open the first matching video so it plays directly
+async function playYouTube(query, box) {
+  let url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query);
+  let label = '▶️ YouTube-এ খুঁজুন';
+  if (settings.ytKey) {
+    try {
+      const res = await fetch('https://www.googleapis.com/youtube/v3/search?part=id&type=video&maxResults=1&q=' + encodeURIComponent(query), {
+        headers: { 'x-goog-api-key': settings.ytKey }, signal: AbortSignal.timeout(10000)
+      });
+      const id = (await res.json()).items?.[0]?.id?.videoId;
+      if (id) { url = 'https://www.youtube.com/watch?v=' + encodeURIComponent(id); label = '▶️ ভিডিও চালান'; }
+    } catch (e) {}
+  }
+  addLink(box, url, label);
+  window.open(url, '_blank');
+}
+// Messenger does not let other apps fill in a message, so copy it and open the chat
+function addMessenger(arg, box) {
+  const [user, ...rest] = arg.split('|');
+  const message = rest.join('|');
+  const name = user.replace(/[^A-Za-z0-9.]/g, '');
+  const url = name ? 'https://m.me/' + name : 'https://www.messenger.com/';
+  addLink(box, url, '💬 মেসেজ কপি করে Messenger খুলুন: ' + message);
+  box.lastChild.addEventListener('click', () => copyText(message));
+}
+
 function runActions(actions, box) {
   let opened = false;
   for (const [type, arg] of actions) {
     let url = '', label = '';
     if (type === 'mood') showMood(arg.toLowerCase());
-    if (type === 'youtube') { url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(arg); label = '▶️ YouTube খুলুন'; }
+    if (type === 'youtube') playYouTube(arg, box);
+    if (type === 'messenger') addMessenger(arg, box);
     if (type === 'whatsapp') {
       const [num, ...msg] = arg.split('|');
       url = 'https://wa.me/' + num.replace(/\D/g, '') + '?text=' + encodeURIComponent(msg.join('|'));
@@ -280,6 +345,7 @@ function systemPrompt() {
 [[youtube:কী খুঁজবে]]
 [[whatsapp:দেশের কোডসহ নম্বর অথবা ফাঁকা|মেসেজ]]
 [[call:নম্বর]]
+[[messenger:ফেসবুক username অথবা ফাঁকা|মেসেজ]]
 [[remember:মনে রাখার তথ্য]]
 [[task:নতুন কাজ]]
 প্রতিটা উত্তরের শেষে তোমার অনুভূতির একটা ট্যাগ অবশ্যই দাও: [[mood:warm]] বা [[mood:happy]] বা [[mood:love]] বা [[mood:sad]] বা [[mood:annoyed]]
@@ -320,7 +386,7 @@ async function getReply(userText) {
       let text = (c?.content?.parts || []).map(p => p.text || '').join('');
       if (!text) break;
       const actions = [];
-      text = text.replace(/\[\[(youtube|whatsapp|call|remember|task|mood):([\s\S]*?)\]\]/g, (_, t, a) => { actions.push([t, a.trim()]); return ''; }).trim() || 'ঠিক আছে।';
+      text = text.replace(/\[\[(youtube|whatsapp|messenger|call|remember|task|mood):([\s\S]*?)\]\]/g, (_, t, a) => { actions.push([t, a.trim()]); return ''; }).trim() || 'ঠিক আছে।';
       history.push({ role: 'user', text: userText }, { role: 'model', text });
       history = history.slice(-40);
       store.set('taiyeba_history', history);
@@ -372,7 +438,7 @@ async function sendText(text) {
     (reply.sources || []).forEach(g => addLink(line, g.web.uri, '🔗 ' + g.web.title));
     runActions(reply.actions || [], line);
     // if another app was opened, stop the hands-free loop
-    if ((reply.actions || []).some(a => ['youtube', 'whatsapp', 'call'].includes(a[0]))) keepListening = false;
+    if ((reply.actions || []).some(a => ['youtube', 'whatsapp', 'messenger', 'call'].includes(a[0]))) keepListening = false;
     await speak(reply.text);
   }
   if (mine === session) busy = false;
@@ -465,6 +531,56 @@ el('micBtn').addEventListener('click', () => {
   listen();
 });
 el('stopBtn').addEventListener('click', () => { stopAll(); stopMedia(); });
+
+// ---------- Self test: tells which part is broken on this phone ----------
+el('testBtn').addEventListener('click', async () => {
+  closeAllPanels();
+  stopAll();
+  showView('chat');
+  const line = addLog('ai', 'পরীক্ষা চলছে (ভার্সন 5)...');
+  const report = (name, result) => { line.textContent += `\n${name}: ${result}`; logEl.scrollTop = logEl.scrollHeight; };
+  const check = async (name, fn) => {
+    try {
+      const timeout = new Promise((_, no) => setTimeout(() => no(new Error('সাড়া নেই')), 20000));
+      report(name, '✅ ' + await Promise.race([fn(), timeout]));
+    } catch (e) { report(name, '❌ ' + (e.message || e)); }
+  };
+  await check('ইন্টারনেট', async () => {
+    await fetch('https://api.open-meteo.com/v1/forecast?latitude=23.8&longitude=90.4&current_weather=true', { signal: AbortSignal.timeout(10000) });
+    return 'আছে';
+  });
+  await check('API key', async () => {
+    if (!settings.apiKey) throw new Error('দেওয়া হয়নি');
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELS[0]}:generateContent`, {
+      method: 'POST', signal: AbortSignal.timeout(15000),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.apiKey },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'hi' }] }] })
+    });
+    if (!res.ok) throw new Error(res.status + ' ' + (await res.json()).error?.message?.slice(0, 120));
+    return 'ঠিক আছে';
+  });
+  await check('মাইক', async () => {
+    if (isNative && !nativeSR) throw new Error('plugin নেই: package.json আপলোড হয়নি');
+    if (nativeSR) {
+      if ((await nativeSR.requestPermissions()).speechRecognition !== 'granted') throw new Error('পারমিশন নেই');
+      if (!(await nativeSR.available()).available) throw new Error('Google Speech service নেই');
+      return 'প্রস্তুত';
+    }
+    if (!WebSR) throw new Error('সাপোর্ট নেই');
+    return 'প্রস্তুত';
+  });
+  await check('ভয়েস উত্তর', async () => {
+    if (isNative && !nativeTTS) throw new Error('plugin নেই');
+    await speak('আমি তাইয়েবা');
+    setOrbState('idle');
+    return 'চালানো হলো (শুনতে না পেলে ফোনের ভলিউম ও বাংলা ভয়েস দেখুন)';
+  });
+  await check('ক্যামেরা', async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    stream.getTracks().forEach(t => t.stop());
+    return 'ঠিক আছে';
+  });
+});
 
 // ---------- Camera / Share screen ----------
 const mediaView = el('mediaView');
