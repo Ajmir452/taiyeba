@@ -41,9 +41,13 @@
         </div>
       </div>
 
+      <div class="homeTalk"><div id="lastMe">মাইক চেপে কথা বলুন</div><div id="lastAi"></div></div>
+
       <div class="rowGap">
         <button id="camBtn" class="miniBtn">📷 লাইভ ক্যামেরা</button>
         <button id="shareBtn" class="miniBtn">🖥️ স্ক্রিন শেয়ার</button>
+        <button id="flipBtn" class="miniBtn">🔄 ক্যামেরা ঘোরাও</button>
+        <button id="newsBtn" class="miniBtn">📰 খবর</button>
       </div>
 
       <video id="mediaView" class="mediaView hidden" autoplay playsinline muted></video>
@@ -85,6 +89,8 @@
       <p class="hint">তাইয়েবা তোমার সাথে কথোপকথন থেকে কিছু কথা মনে রাখে (শুধু এই ফোনেই, লোকালি)।</p>
       <ul id="memoryList" class="memList"></ul>
       <button id="clearMemory" class="smallBtn">মেমরি মুছুন</button>
+      <div class="chatHead" style="margin-top:18px">কাজের তালিকা (<span id="taskCount">0</span>)</div>
+      <ul id="taskList" class="memList"></ul>
     </section>
 
     <!-- bottom input bar: shown on Home + Chat -->

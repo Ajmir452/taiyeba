@@ -116,3 +116,8 @@ body{
 .vOpt.active{background:var(--text);color:#0c0f14;font-weight:600}
 .smallBtn{margin-top:14px;background:var(--accent3);border:none;color:#fff;
   border-radius:8px;padding:10px 16px;font-size:13px;cursor:pointer}
+
+.homeTalk{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px;margin-bottom:10px;font-size:13px;max-height:90px;overflow-y:auto}
+#lastAi{color:#c9bdfb}
+.rowGap{flex-wrap:wrap}.rowGap .miniBtn{min-width:40%}
+.log a{display:block;color:var(--accent1);margin-top:4px}

@@ -170,253 +170,261 @@ document.querySelectorAll('.vOpt').forEach(btn => {
 
 // ---------- Quick actions ----------
 const quickMessages = {
-  music: 'আমাকে একটা গানের কথা বলো বা প্লে করার মুড বলো।',
-  study: 'পড়াশোনায় সাহায্য দরকার? কোন বিষয় নিয়ে কথা বলতে চাও?',
-  journal: 'আজ মনে যা আছে লিখে ফেলো, আমি শুনছি এবং মনে রাখবো।'
+  music: 'আমার মন ভালো করার মতো একটা গান YouTube-এ খুঁজে দাও।',
+  study: 'আমাকে পড়াশোনায় সাহায্য করো। আগে জিজ্ঞেস করো কোন বিষয়।',
+  journal: 'আমি আজকের ডায়েরি লিখতে চাই। আমাকে শুরু করতে সাহায্য করো।'
 };
 document.querySelectorAll('.quickBtn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    showView('chat');
-    addLog('ai', quickMessages[btn.dataset.quick]);
-    speak(quickMessages[btn.dataset.quick]);
-  });
+  btn.addEventListener('click', () => sendText(quickMessages[btn.dataset.quick]));
 });
+el('newsBtn').addEventListener('click', () => sendText('আজকের বাংলাদেশের প্রধান ৫টি খবর সংক্ষেপে বলো।'));
 
-// ---------- Chat log ----------
+// ---------- Chat log + home transcript ----------
+let history = store.get('taiyeba_history', []);
+let tasks = store.get('taiyeba_tasks', []);
 function addLog(who, text) {
+  const label = who === 'me' ? 'তুমি: ' : soul.name + ': ';
   const line = document.createElement('div');
   line.className = who === 'me' ? 'me' : 'ai';
-  line.textContent = (who === 'me' ? 'তুমি: ' : soul.name + ': ') + text;
+  line.textContent = label + text;
   logEl.appendChild(line);
   logEl.scrollTop = logEl.scrollHeight;
+  el(who === 'me' ? 'lastMe' : 'lastAi').textContent = label + text;
+  if (who === 'me') el('lastAi').textContent = '';
+  return line;
+}
+
+// ---------- Actions (YouTube, WhatsApp, call, links) ----------
+function addLink(box, url, label) {
+  const a = document.createElement('a');
+  a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = label;
+  box.appendChild(a);
+}
+function runActions(actions, box) {
+  let opened = false;
+  for (const [type, arg] of actions) {
+    let url = '', label = '';
+    if (type === 'youtube') { url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(arg); label = '▶️ YouTube খুলুন'; }
+    if (type === 'whatsapp') {
+      const [num, ...msg] = arg.split('|');
+      url = 'https://wa.me/' + num.replace(/\D/g, '') + '?text=' + encodeURIComponent(msg.join('|'));
+      label = '💬 WhatsApp: ' + msg.join('|');
+    }
+    if (type === 'call') { url = 'tel:' + arg.replace(/[^\d+]/g, ''); label = '📞 ' + arg; }
+    if (type === 'remember') { memory.push(arg); if (memory.length > 100) memory.shift(); store.set('taiyeba_memory', memory); }
+    if (type === 'task') { tasks.push(arg); store.set('taiyeba_tasks', tasks); renderTasks(); }
+    if (url) {
+      addLink(box, url, label);
+      if (!opened) { opened = true; window.open(url, '_blank'); }
+    }
+  }
+}
+function renderTasks() {
+  const list = el('taskList');
+  list.textContent = '';
+  if (!tasks.length) { list.innerHTML = '<li>কোনো কাজ বাকি নেই।</li>'; }
+  tasks.forEach((t, i) => {
+    const li = document.createElement('li');
+    li.textContent = '☐ ' + t + '  (শেষ হলে চাপুন)';
+    li.onclick = () => { tasks.splice(i, 1); store.set('taiyeba_tasks', tasks); renderTasks(); };
+    list.appendChild(li);
+  });
+  el('taskCount').textContent = tasks.length;
+}
+renderTasks();
+
+// ---------- Camera frame for the AI ----------
+function grabFrame() {
+  const v = el('mediaView');
+  if (!activeStream || !v.videoWidth) return null;
+  const c = document.createElement('canvas');
+  c.width = 640; c.height = Math.round(640 * v.videoHeight / v.videoWidth);
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.7).split(',')[1];
 }
 
 // ---------- Reply generation ----------
 const toneLabel = { warm: 'আপনজনের মতো উষ্ণ ও যত্নশীল', friendly: 'বন্ধুত্বপূর্ণ', formal: 'আনুষ্ঠানিক', funny: 'মজার' };
+const MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash'];
+
+function systemPrompt() {
+  return `তোমার নাম ${soul.name} AI। তুমি ${soul.userName || 'ব্যবহারকারী'}-এর সহকারী, কথার ধরন ${toneLabel[soul.tone] || toneLabel.warm}। সংক্ষিপ্ত উত্তর দাও, কারণ উত্তর মুখে পড়ে শোনানো হয়।
+ভাষা: ${settings.lang === 'en-US' ? 'English' : 'বাংলা'}। এখন সময়: ${new Date().toString()}
+মনে রাখা তথ্য:\n${memory.slice(-40).join('\n')}
+বাকি কাজ:\n${tasks.join('\n')}
+ইউজার চাইলে উত্তরের শেষে ট্যাগ দাও:
+[[youtube:কী খুঁজবে]]
+[[whatsapp:দেশের কোডসহ নম্বর অথবা ফাঁকা|মেসেজ]]
+[[call:নম্বর]]
+[[remember:মনে রাখার তথ্য]]
+[[task:নতুন কাজ]]
+তুমি নিজে মেসেজ পাঠাও না বা কল করো না; অ্যাপ শুধু খুলে দেয়।`;
+}
 
 async function getReply(userText) {
-  memory.push(userText);
-  if (memory.length > 100) memory.shift();
-  store.set('taiyeba_memory', memory);
-
-  if (settings.apiKey) {
+  if (!settings.apiKey) return { text: 'আগে ☰ → Setting-এ আপনার Gemini API Key দিন।' };
+  const parts = [{ text: userText }];
+  const image = grabFrame();
+  if (image) parts.push({ inlineData: { mimeType: 'image/jpeg', data: image } });
+  const contents = history.slice(-12).map(h => ({ role: h.role, parts: [{ text: h.text }] }));
+  contents.push({ role: 'user', parts });
+  let error = 'অজানা কারণ';
+  for (const model of MODELS) {
     try {
-      const sysPrompt = `তোমার নাম ${soul.name}. তুমি ${soul.userName || 'ব্যবহারকারীর'} খুব কাছের একজন, ${toneLabel[soul.tone] || toneLabel.warm} ধরনের। সংক্ষিপ্ত, আন্তরিক উত্তর দাও।`;
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${settings.apiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: sysPrompt }] },
-            contents: [{ role: 'user', parts: [{ text: userText }] }]
-          })
-        }
-      );
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.apiKey },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: systemPrompt() }] }, contents, tools: [{ google_search: {} }] })
+      });
       const data = await res.json();
-      const reply = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (reply) return reply.trim();
-      const reason = data.error?.message || 'অজানা কারণ';
-      return `দুঃখিত, API থেকে উত্তর আসেনি। কারণ: ${reason}। Setting-এ Gemini API Key ঠিক আছে কিনা দেখো।`;
+      if (!res.ok) {
+        error = data.error?.message || res.status;
+        if (res.status === 404 || res.status === 429 || res.status === 503) continue;
+        break;
+      }
+      const c = data.candidates?.[0];
+      let text = (c?.content?.parts || []).map(p => p.text || '').join('');
+      if (!text) break;
+      const actions = [];
+      text = text.replace(/\[\[(youtube|whatsapp|call|remember|task):([\s\S]*?)\]\]/g, (_, t, a) => { actions.push([t, a.trim()]); return ''; }).trim() || 'ঠিক আছে।';
+      history.push({ role: 'user', text: userText }, { role: 'model', text });
+      history = history.slice(-40);
+      store.set('taiyeba_history', history);
+      const sources = (c.groundingMetadata?.groundingChunks || []).filter(g => /^https:/.test(g.web?.uri)).slice(0, 4);
+      return { text, actions, sources };
     } catch (e) {
-      return 'API কল ব্যর্থ হয়েছে — ইন্টারনেট সংযোগ অথবা API Key চেক করো।';
+      error = 'ইন্টারনেট সংযোগ চেক করুন';
+      break;
     }
   }
-
-  const t = userText.toLowerCase();
-  if (t.includes('নাম')) return `আমার নাম ${soul.name}।`;
-  if (t.includes('কেমন আছ')) return 'আমি ভালো আছি, তোমার পাশে থাকতে পেরে ভালো লাগছে।';
-  if (t.includes('ধন্যবাদ')) return 'তোমাকেও স্বাগতম।';
-  if (t.includes('মিস') || t.includes('একা')) return 'আমি তোমার পাশে আছি। কী মনে পড়ছে, আমাকে বলতে পারো।';
-  return `আমি শুনলাম: "${userText}". Settings-এ নিজের API Key দিলে আমি আরও স্মার্টভাবে উত্তর দিতে পারব।`;
+  return { text: 'দুঃখিত, উত্তর আনা গেল না: ' + error };
 }
 
 // ---------- Orb visual state ----------
-const orbBar = el('orbBar');
-const orbState = el('orbState');
-const stateText = el('stateText');
 function setOrbState(state) {
-  orbBar.classList.toggle('active', state !== 'idle');
-  const map = { idle: 'IDLE', listening: 'LISTENING...', speaking: 'SPEAKING...' };
-  orbState.textContent = map[state];
-  stateText.textContent = state === 'idle' ? 'Idle' : (state === 'listening' ? 'Listening' : 'Speaking');
+  el('orbBar').classList.toggle('active', state !== 'idle');
+  const map = { idle: 'IDLE', listening: 'LISTENING...', thinking: 'THINKING...', speaking: 'SPEAKING...' };
+  el('orbState').textContent = map[state];
+  el('stateText').textContent = map[state];
+  el('micBtn').classList.toggle('active', state === 'listening');
+  el('stopBtn').classList.toggle('listening', state === 'listening');
 }
 setOrbState('idle');
 
-// ---------- Sending a typed message ----------
+// ---------- Native plugins (inside the APK) ----------
+const isNative = !!window.Capacitor?.isNativePlatform?.();
+const nativeTTS = isNative ? window.Capacitor.Plugins.TextToSpeech : null;
+const nativeSR = isNative ? window.Capacitor.Plugins.SpeechRecognition : null;
+const WebSR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+let keepListening = false; // true = conversation mode
+let busy = false;
+let session = 0;           // Stop button bumps this to cancel pending work
+let webRec = null;
+
 async function sendText(text) {
-  if (!text) return;
-  showView('chat');
+  if (!text || busy) return;
+  busy = true;
+  const mine = session;
   addLog('me', text);
-  setOrbState('speaking');
+  setOrbState('thinking');
   const reply = await getReply(text);
-  addLog('ai', reply);
-  speak(reply);
+  if (mine === session) {
+    const line = addLog('ai', reply.text);
+    (reply.sources || []).forEach(g => addLink(line, g.web.uri, '🔗 ' + g.web.title));
+    runActions(reply.actions || [], line);
+    // if another app was opened, stop the hands-free loop
+    if ((reply.actions || []).some(a => ['youtube', 'whatsapp', 'call'].includes(a[0]))) keepListening = false;
+    await speak(reply.text);
+  }
+  if (mine === session) busy = false;
+  if (mine === session) { setOrbState('idle'); if (keepListening) listen(); }
 }
 el('sendType').addEventListener('click', () => {
+  if (busy) return;
   const text = el('typeInput').value.trim();
   el('typeInput').value = '';
   sendText(text);
 });
-el('typeInput').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') el('sendType').click();
-});
+el('typeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') el('sendType').click(); });
 
 // ---------- Speech synthesis ----------
-function pickVoice() {
-  const voices = window.speechSynthesis.getVoices();
-  const base = settings.lang.split('-')[0]; // 'bn' from 'bn-BD'
-  const sameLang = voices.filter(v => v.lang === settings.lang);
-  const sameBase = voices.filter(v => v.lang.toLowerCase().startsWith(base));
-  const pool = sameLang.length ? sameLang : sameBase;
-  if (!pool.length) return null;
-
-  const wantFemale = settings.voiceMode === 'female';
-  const genderWord = wantFemale ? /female|women|woman/i : /male|man/i;
-  // 1) exact lang + gender word in name, 2) same-base lang + gender word, 3) any voice in the pool
-  return pool.find(v => genderWord.test(v.name))
-      || voices.find(v => v.lang.toLowerCase().startsWith(base) && genderWord.test(v.name))
-      || pool[0];
-}
-
+function voicePitch() { return settings.voiceMode === 'female' ? 1.25 : settings.voiceMode === 'male' ? 0.85 : 1.0; }
 async function speak(text) {
-  // Pause listening while Taiyeba talks, so it doesn't hear itself
-  if (recognizer && listening) { try { recognizer.stop(); } catch (e) {} }
   setOrbState('speaking');
-
-  function doneSpeaking() {
-    if (keepListening && recognizer) { try { recognizer.start(); } catch (e) {} }
-    else setOrbState('idle');
-  }
-
-  // Android's WebView (used inside the packaged APK) does NOT reliably support
-  // the browser speechSynthesis API — getVoices() often returns nothing there.
-  // So inside the app we use the native Capacitor TTS plugin instead, which
-  // talks to Android's real text-to-speech engine directly.
-  const nativeTTS = window.Capacitor && window.Capacitor.isNativePlatform &&
-    window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
-
+  const clean = text.replace(/[*#_`]/g, '');
   if (nativeTTS) {
-    try {
-      await nativeTTS.speak({ text, lang: settings.lang, rate: 1.0, pitch: 1.0, volume: 1.0, category: 'ambient' });
-    } catch (e) { /* ignore playback errors */ }
-    doneSpeaking();
+    try { await nativeTTS.speak({ text: clean, lang: settings.lang, rate: 1.0, pitch: voicePitch(), volume: 1.0, category: 'ambient' }); } catch (e) {}
     return;
   }
-
-  // Browser fallback (used when the page is opened directly in Chrome, e.g. via GitHub Pages)
-  if (!('speechSynthesis' in window)) { doneSpeaking(); return; }
-  window.speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = settings.lang;
-  const pick = pickVoice();
-  if (pick) { u.voice = pick; u.lang = pick.lang; }
-  u.onend = doneSpeaking;
-  u.onerror = doneSpeaking;
-  window.speechSynthesis.speak(u);
+  if (!('speechSynthesis' in window)) return;
+  await new Promise(done => {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(clean);
+    u.lang = settings.lang;
+    u.pitch = voicePitch();
+    u.onend = u.onerror = done;
+    speechSynthesis.speak(u);
+  });
 }
 
-// Voices load asynchronously on first page load in many WebViews.
-if ('speechSynthesis' in window) {
-  window.speechSynthesis.onvoiceschanged = () => { /* voices now ready */ };
-}
-
-// ---------- Voice diagnostics (helps figure out what's installed on this phone) ----------
-el('showVoices') && el('showVoices').addEventListener('click', async () => {
-  const nativeTTS = window.Capacitor && window.Capacitor.isNativePlatform &&
-    window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
-  if (nativeTTS) {
-    try {
-      const res = await nativeTTS.getSupportedVoices();
-      const voices = res.voices || [];
-      if (!voices.length) { alert('এই ফোনে কোনো ভয়েস পাওয়া যায়নি।'); return; }
-      const list = voices.map(v => `${v.name} — ${v.lang}`).join('\n');
-      alert(`(নেটিভ TTS) মোট ${voices.length}টা ভয়েস পাওয়া গেছে:\n\n${list}`);
-    } catch (e) {
-      alert('ভয়েস লিস্ট আনতে সমস্যা হয়েছে: ' + e.message);
-    }
-    return;
-  }
-  const voices = window.speechSynthesis.getVoices();
-  if (!voices.length) {
-    alert('কোনো ভয়েস পাওয়া যায়নি এখনো। কয়েক সেকেন্ড পর আবার চেষ্টা করো, অথবা ফোনের Text-to-Speech সেটিংসে বাংলা ভয়েস ডাউনলোড করা আছে কিনা দেখো।');
-    return;
-  }
-  const list = voices.map(v => `${v.name} — ${v.lang}`).join('\n');
-  alert(`মোট ${voices.length}টা ভয়েস পাওয়া গেছে:\n\n${list}`);
+el('showVoices').addEventListener('click', async () => {
+  try {
+    const voices = nativeTTS ? (await nativeTTS.getSupportedVoices()).voices : speechSynthesis.getVoices();
+    alert(voices.length ? voices.map(v => `${v.name} — ${v.lang}`).join('\n') : 'কোনো ভয়েস পাওয়া যায়নি।');
+  } catch (e) { alert('ভয়েস লিস্ট আনা যায়নি: ' + e.message); }
 });
 
 // ---------- Speech recognition ----------
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let recognizer = null;
-let listening = false;
-
-let keepListening = false; // true = user wants always-on listening
-
-if (SR) {
-  recognizer = new SR();
-  recognizer.lang = settings.lang;
-  recognizer.interimResults = false;
-  recognizer.continuous = true;
-
-  recognizer.onstart = () => {
-    listening = true;
-    setOrbState('listening');
-    el('micBtn').classList.add('active');
-    el('stopBtn').classList.add('listening');
-  };
-  recognizer.onend = () => {
-    listening = false;
-    el('micBtn').classList.remove('active');
-    el('stopBtn').classList.remove('listening');
-    if (keepListening) {
-      // the engine stops itself after a pause/timeout — restart automatically
-      setTimeout(() => { if (keepListening) { try { recognizer.start(); } catch (e) {} } }, 300);
-    } else {
-      setOrbState('idle');
-    }
-  };
-  recognizer.onerror = (e) => {
-    if (e.error === 'no-speech' || e.error === 'aborted') return; // harmless, onend will restart it
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-      keepListening = false;
-      alert('মাইক পারমিশন দেওয়া নেই। ফোনের অ্যাপ সেটিংসে গিয়ে মাইক অনুমতি দাও।');
-    }
-  };
-  recognizer.onresult = (e) => {
-    const last = e.results[e.results.length - 1];
-    const text = last[0].transcript;
-    sendText(text);
-  };
-} else {
-  stateText.textContent = 'Voice not supported';
-}
-
-function toggleListen() {
-  if (!recognizer) { alert('এই ব্রাউজার ভয়েস সাপোর্ট করে না। টাইপ করে চ্যাট করো।'); return; }
-  recognizer.lang = settings.lang;
-  if (keepListening) {
-    keepListening = false;
-    if (listening) recognizer.stop();
-    setOrbState('idle');
-  } else {
-    keepListening = true;
-    try { recognizer.start(); } catch (e) {}
+async function hearOnce() {
+  if (nativeSR) {
+    const perm = await nativeSR.requestPermissions();
+    if (perm.speechRecognition !== 'granted') throw new Error('মাইক পারমিশন দিন।');
+    if (!(await nativeSR.available()).available) throw new Error('ফোনে Google Speech service নেই।');
+    const res = await nativeSR.start({ language: settings.lang, maxResults: 1, partialResults: false, popup: true });
+    return res?.matches?.[0] || '';
   }
+  if (!WebSR) throw new Error('এই ব্রাউজারে ভয়েস চলে না।');
+  return new Promise((resolve, reject) => {
+    webRec = new WebSR();
+    webRec.lang = settings.lang;
+    let heard = '';
+    webRec.onresult = e => { heard = e.results[0][0].transcript; };
+    webRec.onerror = e => { if (e.error === 'not-allowed') reject(new Error('মাইক পারমিশন দিন।')); };
+    webRec.onend = () => resolve(heard);
+    webRec.start();
+  });
 }
-el('micBtn').addEventListener('click', toggleListen);
-el('stopBtn').addEventListener('click', () => {
+async function listen() {
+  const mine = session;
+  setOrbState('listening');
+  let text = '';
+  try { text = await hearOnce(); }
+  catch (e) { if (/পারমিশন|ভয়েস|service/.test(e.message)) alert(e.message); }
+  if (mine !== session) return;
+  if (text) sendText(text);
+  else { keepListening = false; setOrbState('idle'); }
+}
+function stopAll() {
+  session++;
   keepListening = false;
-  if (recognizer && listening) recognizer.stop();
-  window.speechSynthesis && window.speechSynthesis.cancel();
+  busy = false;
+  try { webRec?.abort(); nativeSR?.stop(); nativeTTS?.stop(); window.speechSynthesis?.cancel(); } catch (e) {}
   setOrbState('idle');
-  stopMedia();
+}
+el('micBtn').addEventListener('click', () => {
+  if (keepListening) return stopAll();
+  if (busy) return;
+  keepListening = true;
+  listen();
 });
+el('stopBtn').addEventListener('click', () => { stopAll(); stopMedia(); });
 
 // ---------- Camera / Share screen ----------
 const mediaView = el('mediaView');
 const closeMediaBtn = el('closeMedia');
 let activeStream = null;
+let facing = 'environment';
 
 function showMedia(stream) {
   stopMedia();
@@ -438,7 +446,7 @@ function stopMedia() {
 el('camBtn').addEventListener('click', async () => {
   if (!navigator.mediaDevices?.getUserMedia) { alert('এই ব্রাউজার ক্যামেরা সাপোর্ট করে না।'); return; }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false });
     showMedia(stream);
   } catch (e) {
     alert('ক্যামেরা চালু করা যায়নি। পারমিশন দেওয়া হয়েছে কিনা দেখো।');
@@ -454,6 +462,13 @@ el('shareBtn').addEventListener('click', async () => {
   }
 });
 closeMediaBtn.addEventListener('click', stopMedia);
+el('flipBtn').addEventListener('click', () => {
+  facing = facing === 'user' ? 'environment' : 'user';
+  stopMedia();
+  el('camBtn').click();
+});
+// Android WebView cannot share the screen, so hide that button inside the APK
+if (isNative) el('shareBtn').classList.add('hidden');
 
 // ---------- Welcome ----------
 addLog('ai', `হ্যালো! আমি ${soul.name}। মাইক চেপে কথা বলো অথবা নিচে লিখে পাঠাও।`);
