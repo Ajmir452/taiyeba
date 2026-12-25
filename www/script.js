@@ -177,7 +177,12 @@ const quickMessages = {
   journal: 'আমি আজকের ডায়েরি লিখতে চাই। আমাকে শুরু করতে সাহায্য করো।'
 };
 document.querySelectorAll('.quickBtn').forEach(btn => {
-  btn.addEventListener('click', () => sendText(quickMessages[btn.dataset.quick]));
+  btn.addEventListener('click', () => {
+    if (btn.dataset.quick !== 'music') return sendText(quickMessages[btn.dataset.quick]);
+    if (busy) return;
+    showView('chat');
+    handleSong('');
+  });
 });
 // Free RSS headlines, no API key. CapacitorHttp is built into the APK and is not blocked by CORS.
 const NEWS_FEEDS = ['https://news.google.com/rss?hl=bn&gl=BD&ceid=BD:bn', 'https://feeds.bbci.co.uk/bengali/rss.xml'];
@@ -342,7 +347,7 @@ function systemPrompt() {
 মনে রাখা তথ্য:\n${memory.slice(-40).join('\n')}
 বাকি কাজ:\n${tasks.join('\n')}
 ইউজার চাইলে উত্তরের শেষে ট্যাগ দাও:
-[[youtube:কী খুঁজবে]]
+[[youtube:ইউজার যে নাম বলেছে হুবহু সেটাই]]
 [[whatsapp:দেশের কোডসহ নম্বর অথবা ফাঁকা|মেসেজ]]
 [[call:নম্বর]]
 [[messenger:ফেসবুক username অথবা ফাঁকা|মেসেজ]]
@@ -427,11 +432,37 @@ let busy = false;
 let session = 0;           // Stop button bumps this to cancel pending work
 let webRec = null;
 
+// ---------- Songs: search exactly what the user said, the AI does not choose ----------
+const PLAY_WORDS = /^(চালাও|চালা|চালু|বাজাও|বাজা|শোনাও|শুনাও|শোনাবে|শুনবো|play|chalao|chalaw|bajao|bajaw|shunao|shunaw|sunao|sonao|sonaw)$/i;
+const SONG_WORDS = /^(গান|গানটা|গানটি|gan|gaan|ganta|song|(youtube|ইউটিউব)(-?(এ|ে|e|তে))?)$/i;
+const FILLER = /^(আমাকে|আমায়|একটা|একটু|তো|প্লিজ|দাও|দেও|করো|কর|করে|তাইয়েবা|এ|থেকে|amake|akta|ekta|ektu|please|daw|dao|koro|kore|taiyeba|on|in|e|the|a)$/i;
+let waitingForSong = false;
+function songRequest(text) {
+  const words = text.replace(/[।,.!?]/g, ' ').split(/\s+/).filter(Boolean);
+  const asked = words.some(w => PLAY_WORDS.test(w)) && words.some(w => SONG_WORDS.test(w));
+  if (!asked && !waitingForSong) return null;
+  return words.filter(w => !PLAY_WORDS.test(w) && !SONG_WORDS.test(w) && !FILLER.test(w)).join(' ');
+}
+async function handleSong(query) {
+  waitingForSong = !query;
+  const reply = query ? `"${query}" চালাচ্ছি।` : 'কোন গান শুনবেন? গানের নাম বলুন।';
+  const line = addLog('ai', reply);
+  await speak(reply);
+  if (query) { keepListening = false; await playYouTube(query, line); }
+}
+
 async function sendText(text) {
   if (!text || busy) return;
   busy = true;
   const mine = session;
   addLog('me', text);
+  const song = songRequest(text);
+  if (song !== null) {
+    await handleSong(song);
+    busy = false;
+    if (mine === session) { setOrbState('idle'); if (keepListening) listen(); }
+    return;
+  }
   setOrbState('thinking');
   const reply = await getReply(text);
   if (mine === session) {
