@@ -35,6 +35,9 @@ jobs:
       - name: Patch Android project (camera/mic permissions)
         run: python3 scripts/patch_android.py
 
+      - name: Generate app icons from resources/
+        run: npx capacitor-assets generate --android
+
       - name: Sync web assets into Android project
         run: npx cap sync android
 
