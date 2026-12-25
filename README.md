@@ -31,6 +31,9 @@ scripts/patch_android.py ← ক্যামেরা/মাইক পারম�
 - Live camera — `patch_android.py` ক্যামেরা/মাইক পারমিশন ও WebView permission grant যোগ করে দেয়, তাই APK-তেও কাজ করবে
 - নিজের OpenAI API key দিলে real AI উত্তর
 
+## অ্যাপ আইকন
+`resources/` ফোল্ডারে তিনটা ছবি দেওয়া আছে — `icon.png`, `icon-foreground.png`, `icon-background.png` (Taiyeba-থিমের orb + রিং ডিজাইন)। ওয়ার্কফ্লোতে "Generate app icons from resources/" ধাপ এগুলো থেকে অটোমেটিক সব সাইজের Android আইকন (adaptive icon-সহ) বানিয়ে দেবে — তোমাকে আলাদা করে কিছু করতে হবে না। নিজের মতো বদলাতে চাইলে এই তিনটা PNG (1024x1024) রিপ্লেস করে দিলেই পরের বিল্ডে নতুন আইকন বসে যাবে।
+
 ## সীমাবদ্ধতা
 - **Share screen** (`getDisplayMedia`) সাধারণ Android WebView-তে সাপোর্টেড না, তাই APK-তে এই বাটন কাজ নাও করতে পারে (ব্রাউজারে/GitHub Pages লিংকে ঠিকই কাজ করবে)। চাইলে পরে একটা native স্ক্রিন-রেকর্ডিং প্লাগিন (যেমন Capacitor community plugin) যোগ করে এটা সমাধান করা যাবে।
 - এই ওয়ার্কফ্লো **debug APK** বানায় (টেস্টের জন্য ঠিক আছে)। Play Store-এ দিতে হলে পরে সাইনিং কী দিয়ে release বিল্ড বানাতে হবে — দরকার হলে বলো, সেই workflow-ও বানিয়ে দেব।
